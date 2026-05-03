@@ -1,0 +1,73 @@
+import cv2
+from cvzone.HandTrackingModule import HandDetector
+import win32com.client
+
+# ── POWERPOINT SETUP ──────────────────────────────────────────────────────────
+Application = win32com.client.Dispatch("PowerPoint.Application")
+Application.Visible = True
+Presentation = Application.Presentations.Open(
+    r"C:\Users\sujit\OneDrive\Desktop\pro3\Mini-abstract liter (98,96,C3) (2) (4) (1).pptx"
+)
+Presentation.SlideShowSettings.Run()
+
+# ── CAMERA SETUP ──────────────────────────────────────────────────────────────
+cap = cv2.VideoCapture(0)
+cap.set(3, 1280)
+cap.set(4, 720)
+
+# ── HAND DETECTOR ─────────────────────────────────────────────────────────────
+detector = HandDetector(detectionCon=0.8, maxHands=1)
+
+gestureThreshold = 300
+buttonPressed = False
+delay = 30
+counter = 0
+
+# ── MAIN LOOP ─────────────────────────────────────────────────────────────────
+while True:
+    success, img = cap.read()
+    if not success:
+        print("Failed to grab frame")
+        break
+
+    img = cv2.flip(img, 1)
+    hands, img = detector.findHands(img)
+
+    # Draw gesture threshold line
+    cv2.line(img, (0, gestureThreshold), (1280, gestureThreshold), (0, 255, 0), 5)
+
+    if hands and not buttonPressed:
+        hand = hands[0]
+        cx, cy = hand["center"]
+        fingers = detector.fingersUp(hand)
+
+        # Only trigger gestures above the threshold line
+        if cy <= gestureThreshold:
+            # ✋ All 5 fingers → Next Slide
+            if fingers == [1, 1, 1, 1, 1]:
+                Presentation.SlideShowWindow.View.Next()
+                buttonPressed = True
+                print("➡ Next Slide")
+
+            # 👍 Thumb only → Previous Slide
+            elif fingers == [1, 0, 0, 0, 0]:
+                Presentation.SlideShowWindow.View.Previous()
+                buttonPressed = True
+                print("⬅ Previous Slide")
+
+    # Cooldown between gestures
+    if buttonPressed:
+        counter += 1
+        if counter > delay:
+            counter = 0
+            buttonPressed = False
+
+    cv2.imshow("Gesture Control", img)
+
+    # Press 'q' to quit
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+# ── CLEANUP ───────────────────────────────────────────────────────────────────
+cap.release()
+cv2.destroyAllWindows()
